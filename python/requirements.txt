@@ -1,0 +1,7 @@
+Flask
+flask-cors
+transformers
+torch
+pandas
+google-genai
+gunicorn

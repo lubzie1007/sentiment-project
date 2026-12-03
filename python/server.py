@@ -60,19 +60,24 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 app = Flask(__name__, static_folder=str(WEB_DIR), static_url_path="")
 CORS(app)
 
-# Load sentiment model ONCE at startup
-print("=" * 60)
-print("Loading RoBERTa sentiment model...")
-print("(First run downloads ~500MB, then cached)")
-print("=" * 60)
-model_start = time.time()
-classifier = pipeline(
-    "sentiment-analysis",
-    model=MODEL_NAME,
-    truncation=True,
-    max_length=512
-)
-print(f"✓ Sentiment model ready in {time.time() - model_start:.1f}s")
+# ---------- LAZY LOAD SENTIMENT MODEL ----------
+classifier = None
+
+def get_classifier():
+    global classifier
+    if classifier is None:
+        print("=" * 60)
+        print("Loading RoBERTa sentiment model (lazy)...")
+        print("=" * 60)
+        model_start = time.time()
+        classifier = pipeline(
+            "sentiment-analysis",
+            model=MODEL_NAME,
+            truncation=True,
+            max_length=512
+        )
+        print(f"✓ Sentiment model ready in {time.time() - model_start:.1f}s")
+    return classifier
 
 # ---------- INITIALIZE GEMINI ----------
 # Tries: config.py first, then environment variable
@@ -297,7 +302,8 @@ def analyze_file():
 
         # Run BERT
         analyze_start = time.time()
-        predictions = classifier(df["_clean_text"].tolist(), batch_size=16)
+        clf = get_classifier()  # <-- Lazy load the model here
+        predictions = clf(df["_clean_text"].tolist(), batch_size=16)
         analyze_time = time.time() - analyze_start
 
         df["_predicted"] = [map_model_label(p["label"]) for p in predictions]
@@ -468,7 +474,8 @@ def analyze_text():
     if not text:
         return jsonify({"success": False, "error": "No text provided"}), 400
 
-    result = classifier(text, truncation=True)[0]
+    clf = get_classifier() # <-- Lazy load the model here
+    result = clf(text, truncation=True)[0]
     return jsonify({
         "success": True,
         "label": map_model_label(result["label"]),
